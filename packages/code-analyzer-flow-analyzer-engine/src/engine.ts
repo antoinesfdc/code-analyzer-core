@@ -11,9 +11,8 @@ import {
 } from '@salesforce/code-analyzer-engine-api';
 import { ENGINE_NAME } from './constants';
 import { FlowAnalyzerEngineConfig } from './config';
-import { FlowAnalyzerError } from './FlowAnalyzerError';
+import { FlowAnalyzerError, FlowAnalyzerHttpError, FlowAnalyzerTimeoutError } from './FlowAnalyzerError';
 import { getMessage } from './messages';
-import { CollectedFlowFile, FlowAnalyzerFinding } from './types';
 import { FlowAnalyzerAuthService } from './services/FlowAnalyzerAuthService';
 import { FlowAnalyzerApiClient } from './services/FlowAnalyzerApiClient';
 import { FlowFileCollector } from './services/FlowFileCollector';
@@ -102,13 +101,9 @@ export class FlowAnalyzerEngine extends Engine {
             return { violations: [] };
         }
 
-        let remediationMessageId = 'CatalogUnavailableRemediation';
+        let remediationMessageId = 'AuthenticationFailedRemediation';
         try {
             await this.ensureAuthenticated();
-            this.emitRunRulesProgressEvent(20);
-
-            const catalog = await this.apiClient.describeRules();
-            const catalogNames = new Set(catalog.map(rule => rule.name));
             const selectedRules = new Set(ruleNames);
 
             this.emitRunRulesProgressEvent(40);
@@ -119,12 +114,14 @@ export class FlowAnalyzerEngine extends Engine {
             const submittedPaths = new Map(collected.map(file => [file.relativeFilePath, file]));
             const violations: Violation[] = [];
             for (const finding of findings) {
-                this.assertFindingContract(finding, catalogNames, submittedPaths);
+                const collectedFile = submittedPaths.get(finding.relativeFilePath);
+                if (!collectedFile) {
+                    throw new Error(getMessage('PathNotSubmitted', finding.relativeFilePath));
+                }
                 const findingRule = finding.ruleId || finding.ruleName;
                 if (!selectedRules.has(findingRule)) {
                     continue;
                 }
-                const collectedFile = submittedPaths.get(finding.relativeFilePath)!;
                 const location = this.locationMapper.map(finding, collectedFile);
                 violations.push({
                     ruleName: findingRule,
@@ -138,6 +135,10 @@ export class FlowAnalyzerEngine extends Engine {
             this.emitRunRulesProgressEvent(100);
             return { violations };
         } catch (err) {
+            if (err instanceof FlowAnalyzerTimeoutError || (err instanceof FlowAnalyzerHttpError &&
+                (err.status === 400 || err.status === 408 || (err.status >= 500 && err.status < 600)))) {
+                throw err;
+            }
             return this.skipWithError(err, getMessage(remediationMessageId));
         }
     }
@@ -161,23 +162,9 @@ export class FlowAnalyzerEngine extends Engine {
 
     private async ensureAuthenticated(): Promise<void> {
         if (!this.config.target_org) {
-            // Never let auth fall back to the default Salesforce CLI org.
-            throw new Error(getMessage('NoTargetOrg'));
+            // target_org (explicit or CLI default, resolved in plugin.ts) is required; don't let Org.create pick an org implicitly.
+            throw new Error(getMessage('NoCliTargetOrg'));
         }
         await this.authService.initialize({ targetOrg: this.config.target_org });
-    }
-
-    private assertFindingContract(
-        finding: FlowAnalyzerFinding,
-        catalogNames: Set<string>,
-        submittedPaths: Map<string, CollectedFlowFile>
-    ): void {
-        const findingRule = finding.ruleId || finding.ruleName;
-        if (!catalogNames.has(findingRule)) {
-            throw new Error(getMessage('UnknownRuleInFindings', findingRule));
-        }
-        if (!submittedPaths.has(finding.relativeFilePath)) {
-            throw new Error(getMessage('PathNotSubmitted', finding.relativeFilePath));
-        }
     }
 }

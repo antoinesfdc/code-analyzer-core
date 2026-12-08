@@ -5,3 +5,12 @@ export class FlowAnalyzerError extends Error {
         this.stack = undefined;
     }
 }
+
+/** A non-success response from a Flow Analyzer HTTP request. */
+export class FlowAnalyzerHttpError extends FlowAnalyzerError {
+    constructor(public readonly status: number, message: string) {
+        super(message);
+    }
+}
+
+export class FlowAnalyzerTimeoutError extends FlowAnalyzerError {}

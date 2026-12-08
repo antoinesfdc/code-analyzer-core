@@ -32,7 +32,7 @@ describe('FlowAnalyzerAuthService', () => {
     it('does not fall back to the default org', async () => {
         (Org.create as jest.Mock).mockRejectedValue(new Error('Org not found'));
         await expect(authService.initialize({ targetOrg: 'missing' }))
-            .rejects.toThrow(getMessage('OrgNotFound', 'missing', 'missing'));
+            .rejects.toThrow(getMessage('OrgNotFound'));
         expect(Org.create).toHaveBeenCalledWith({ aliasOrUsername: 'missing' });
         expect(Org.create).not.toHaveBeenCalledWith({});
     });

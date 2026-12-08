@@ -54,7 +54,7 @@ describe('FlowFileCollector', () => {
     it('rejects oversized files', async () => {
         const tiny = new FlowFileCollector(2, 10, 300);
         const workspace = new Workspace('id', [sampleDir]);
-        await expect(tiny.collect(workspace)).rejects.toThrow('exceeds the per-file limit');
+        await expect(tiny.collect(workspace)).rejects.toThrow('exceeds the limit of 10 bytes');
     });
 
     it('rejects too many files', async () => {
@@ -97,7 +97,7 @@ describe('FlowFileCollector', () => {
             getWorkspaceRoot: () => sampleDir,
             getTargetedFiles: async () => [path.join(sampleDir, 'Sample.flow-meta.xml')]
         } as unknown as Workspace;
-        await expect(collectorWithFs.collect(workspace)).rejects.toThrow('symbolic links are not allowed');
+        await expect(collectorWithFs.collect(workspace)).rejects.toThrow("because it's a symbolic link");
     });
 
     it('rejects a missing workspace root', async () => {
@@ -111,7 +111,7 @@ describe('FlowFileCollector', () => {
     it('rejects an oversized total payload', async () => {
         const limited = new FlowFileCollector(5, 10000, 10);
         const workspace = new Workspace('id', [sampleDir]);
-        await expect(limited.collect(workspace)).rejects.toThrow('exceeds the limit of 10');
+        await expect(limited.collect(workspace)).rejects.toThrow("File 'the request' is 1524 bytes, which exceeds the limit of 10 bytes");
     });
 
     it('rejects case-colliding relative paths', async () => {
@@ -137,7 +137,7 @@ describe('FlowFileCollector', () => {
             getWorkspaceRoot: () => sampleDir,
             getTargetedFiles: async () => [path.join(sampleDir, 'Sample.flow-meta.xml')]
         } as unknown as Workspace;
-        await expect(collectorWithFs.collect(workspace)).rejects.toThrow('symbolic links are not allowed');
+        await expect(collectorWithFs.collect(workspace)).rejects.toThrow("because it's a symbolic link");
     });
 
     it('rejects relative target paths that are not absolute on disk', async () => {

@@ -21,7 +21,7 @@ export class FlowAnalyzerAuthService {
         } catch (err) {
             const errorMessage = err instanceof Error ? err.message : String(err);
             this.emitLogEvent(LogLevel.Fine, `Failed to authenticate with org '${config.targetOrg}': ${errorMessage}`);
-            throw new FlowAnalyzerError(getMessage('OrgNotFound', config.targetOrg, config.targetOrg), {cause: err});
+            throw new FlowAnalyzerError(getMessage('OrgNotFound'), {cause: err});
         }
     }
 

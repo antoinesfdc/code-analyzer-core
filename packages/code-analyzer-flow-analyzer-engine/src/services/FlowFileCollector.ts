@@ -47,11 +47,11 @@ export class FlowFileCollector {
             const content = this.fsAdapter.readFileSync(absolutePath, 'utf-8');
             const byteLength = Buffer.byteLength(content, 'utf-8');
             if (byteLength > this.maxFileBytes) {
-                throw new Error(getMessage('OversizedFile', relativeFilePath, byteLength, this.maxFileBytes));
+                throw new Error(getMessage('SizeLimitExceeded', relativeFilePath, byteLength, this.maxFileBytes));
             }
             totalBytes += byteLength;
             if (totalBytes > this.maxPayloadBytes) {
-                throw new Error(getMessage('OversizedPayload', totalBytes, this.maxPayloadBytes));
+                throw new Error(getMessage('SizeLimitExceeded', 'the request', totalBytes, this.maxPayloadBytes));
             }
 
             collected.push({

@@ -12,7 +12,7 @@ import {
 } from './constants';
 
 export type FlowAnalyzerEngineConfig = {
-    // Optional: when absent the engine is inactive (offers no rules) so scans without --target-org are unaffected.
+    // Optional: when absent, the plugin falls back to the Salesforce CLI default target-org (see plugin.ts).
     target_org?: string;
     api_timeout_ms: number;
     // Optional: when absent, requests use the org's API version (but at least MIN_API_VERSION).
@@ -61,12 +61,12 @@ export const FLOW_ANALYZER_ENGINE_CONFIG_DESCRIPTION: ConfigDescription = {
             defaultValue: DEFAULT_ANALYZE_PATH
         },
         max_file_count: {
-            descriptionText: getMessage('ConfigFieldDescription_max_file_count'),
+            descriptionText: getMessage('ConfigFieldDescription_max_file_count', DEFAULT_MAX_FILE_COUNT),
             valueType: 'number',
             defaultValue: DEFAULT_MAX_FILE_COUNT
         },
         max_file_bytes: {
-            descriptionText: getMessage('ConfigFieldDescription_max_file_bytes'),
+            descriptionText: getMessage('ConfigFieldDescription_max_file_bytes', DEFAULT_MAX_FILE_BYTES),
             valueType: 'number',
             defaultValue: DEFAULT_MAX_FILE_BYTES
         },
@@ -104,11 +104,11 @@ export async function validateAndNormalizeConfig(
 
     const apiVersion: string | undefined = configValueExtractor.extractString('api_version')?.trim() || undefined;
     if (apiVersion !== undefined && !/^\d+\.0$/.test(apiVersion)) {
-        throw new FlowAnalyzerError(getMessage('InvalidApiVersion', configValueExtractor.getFieldPath('api_version'), apiVersion));
+        throw new FlowAnalyzerError(getMessage('InvalidApiVersion', apiVersion));
     }
     if (apiVersion !== undefined && parseFloat(apiVersion) < parseFloat(MIN_API_VERSION)) {
         throw new FlowAnalyzerError(getMessage('ApiVersionBelowMinimum',
-            configValueExtractor.getFieldPath('api_version'), MIN_API_VERSION, apiVersion));
+            configValueExtractor.getFieldPath('api_version')));
     }
     const rulesPath: string = configValueExtractor.extractString('rules_path', DEFAULT_RULES_PATH)
         ?? DEFAULT_RULES_PATH;

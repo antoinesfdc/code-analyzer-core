@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { RuleDescription, SeverityLevel, Workspace } from '@salesforce/code-analyzer-engine-api';
 import { FlowAnalyzerEngine } from '../src/engine';
 import { FlowAnalyzerEngineConfig } from '../src/config';
+import { FlowAnalyzerHttpError, FlowAnalyzerTimeoutError } from '../src/FlowAnalyzerError';
 import { FlowAnalyzerAuthService } from '../src/services/FlowAnalyzerAuthService';
 import { FlowAnalyzerApiClient } from '../src/services/FlowAnalyzerApiClient';
 import { FlowFileCollector } from '../src/services/FlowFileCollector';
@@ -87,7 +88,7 @@ describe('FlowAnalyzerEngine', () => {
         expect(results.insights).toEqual(expect.objectContaining({
             status: 'skipped',
             error: expect.objectContaining({
-                message: getMessage('NoTargetOrg')
+                message: getMessage('NoCliTargetOrg')
             })
         }));
     });
@@ -114,14 +115,14 @@ describe('FlowAnalyzerEngine', () => {
     });
 
     it('throws when the target org cannot be authenticated', async () => {
-        authService.initialize.mockRejectedValue(new Error(getMessage('OrgNotFound', 'farmor', 'farmor')));
+        authService.initialize.mockRejectedValue(new Error(getMessage('OrgNotFound')));
         const workspace = new Workspace('id', [path.join(TEST_DATA_FOLDER, 'example-workspaces', 'contains-one-flow')]);
         await expect(createEngine().describeRules(createDescribeOptions(workspace)))
-            .rejects.toThrow(getMessage('OrgNotFound', 'farmor', 'farmor'));
+            .rejects.toThrow(getMessage('OrgNotFound'));
     });
 
-    it('skips runRules instead of throwing when analyze fails', async () => {
-        apiClient.analyze.mockRejectedValue(new Error('HTTP 404'));
+    it('skips runRules when analyze fails without an HTTP response', async () => {
+        apiClient.analyze.mockRejectedValue(new Error('socket hang up'));
         const workspace = new Workspace('id', [path.join(TEST_DATA_FOLDER, 'example-workspaces', 'contains-one-flow')]);
         const results = await createEngine().runRules(['UnusedVariable'], createRunOptions(workspace));
         expect(results.violations).toEqual([]);
@@ -132,6 +133,29 @@ describe('FlowAnalyzerEngine', () => {
                 remediation: getMessage('AnalyzeFailedRemediation')
             })
         }));
+    });
+
+    it.each([400, 408, 500, 503])('propagates HTTP %i from runRules', async (status) => {
+        const error = new FlowAnalyzerHttpError(status, `HTTP ${status}`);
+        apiClient.analyze.mockRejectedValue(error);
+        const workspace = new Workspace('id', [path.join(TEST_DATA_FOLDER, 'example-workspaces', 'contains-one-flow')]);
+        await expect(createEngine().runRules(['UnusedVariable'], createRunOptions(workspace))).rejects.toBe(error);
+    });
+
+    it.each([401, 403, 404, 429])('keeps skip handling for HTTP %i', async (status) => {
+        const error = new FlowAnalyzerHttpError(status, `HTTP ${status}`);
+        apiClient.analyze.mockRejectedValue(error);
+        const workspace = new Workspace('id', [path.join(TEST_DATA_FOLDER, 'example-workspaces', 'contains-one-flow')]);
+        const results = await createEngine().runRules(['UnusedVariable'], createRunOptions(workspace));
+        expect(results.violations).toEqual([]);
+        expect(results.insights).toMatchObject({status: 'skipped', error: {message: error.message}});
+    });
+
+    it('propagates a request timeout from runRules', async () => {
+        const error = new FlowAnalyzerTimeoutError('Flow Analyzer request timed out.');
+        apiClient.analyze.mockRejectedValue(error);
+        const workspace = new Workspace('id', [path.join(TEST_DATA_FOLDER, 'example-workspaces', 'contains-one-flow')]);
+        await expect(createEngine().runRules(['UnusedVariable'], createRunOptions(workspace))).rejects.toBe(error);
     });
 
     it('returns zero violations when no rules are selected', async () => {
@@ -178,21 +202,28 @@ describe('FlowAnalyzerEngine', () => {
         expect(results.violations[0].codeLocations[0].file).toContain('Sample.flow-meta.xml');
     });
 
-    it('fails on findings whose rule is absent from the catalog', async () => {
-        apiClient.analyze.mockResolvedValue([{
-            ruleName: 'NotInCatalog',
-            message: 'bad',
-            relativeFilePath: 'Sample.flow-meta.xml',
-            elementApiName: 'get_Account'
-        }]);
+    it('reports selected findings even if the response contains an unselected rule ID', async () => {
+        apiClient.analyze.mockResolvedValue([
+            {
+                ruleId: 'NotInCatalog',
+                ruleName: 'UnusedVariable',
+                message: 'Unselected finding',
+                relativeFilePath: 'Sample.flow-meta.xml',
+                elementApiName: 'get_Account'
+            },
+            {
+                ruleName: 'UnusedVariable',
+                message: 'Selected finding',
+                relativeFilePath: 'Sample.flow-meta.xml',
+                elementApiName: 'get_Account'
+            }
+        ]);
         const workspace = new Workspace('id', [path.join(TEST_DATA_FOLDER, 'example-workspaces', 'contains-one-flow')]);
         const results = await createEngine().runRules(['UnusedVariable'], createRunOptions(workspace));
-        expect(results.insights).toEqual(expect.objectContaining({
-            status: 'skipped',
-            error: expect.objectContaining({
-                message: getMessage('UnknownRuleInFindings', 'NotInCatalog')
-            })
-        }));
+        expect(apiClient.describeRules).not.toHaveBeenCalled();
+        expect(results.insights).toBeUndefined();
+        expect(results.violations).toHaveLength(1);
+        expect(results.violations[0].message).toBe('Selected finding');
     });
 
     it('fails on findings whose path was not submitted', async () => {

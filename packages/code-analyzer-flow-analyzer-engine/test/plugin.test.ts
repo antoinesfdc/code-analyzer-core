@@ -74,7 +74,7 @@ describe('Tests for the FlowAnalyzerEnginePlugin', () => {
         const engine = await plugin.createEngine(ENGINE_NAME, config);
         const workspace = new Workspace('id', [path.join(__dirname, 'test-data', 'example-workspaces', 'contains-no-flows')]);
         await expect(engine.describeRules({workspace, workingFolder: 'tmp', logFolder: 'tmp'}))
-            .rejects.toThrow('[FLOW_ANALYZER_NO_TARGET_ORG]');
+            .rejects.toThrow(getMessage('NoCliTargetOrg'));
     });
 
     it('rejects non-positive numeric config', async () => {
@@ -112,7 +112,7 @@ describe('Tests for the FlowAnalyzerEnginePlugin', () => {
             target_org: 'my-org',
             api_version: 'v69'
         }, `engines.${ENGINE_NAME}`))).rejects.toThrow(
-            getMessage('InvalidApiVersion', `engines.${ENGINE_NAME}.api_version`, 'v69'));
+            getMessage('InvalidApiVersion', 'v69'));
     });
 
     it.each(['60.0', '67.0', '1.0'])('rejects api_version %s with the correct minimum', async apiVersion => {
@@ -121,7 +121,7 @@ describe('Tests for the FlowAnalyzerEnginePlugin', () => {
             api_version: apiVersion
         }, `engines.${ENGINE_NAME}`));
         await expect(rejection).rejects.toThrow(
-            `The value of 'engines.flow-analyzer.api_version' must be at least '68.0', but was '${apiVersion}'.`);
+            getMessage('ApiVersionBelowMinimum', 'engines.flow-analyzer.api_version'));
         await expect(rejection).rejects.toHaveProperty('stack', undefined);
     });
 

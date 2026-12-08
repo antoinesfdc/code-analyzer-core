@@ -1,6 +1,7 @@
 import { LogLevel, SeverityLevel } from '@salesforce/code-analyzer-engine-api';
 import { FlowAnalyzerApiClient } from '../src/services/FlowAnalyzerApiClient';
 import { FlowAnalyzerAuthService } from '../src/services/FlowAnalyzerAuthService';
+import { FlowAnalyzerHttpError, FlowAnalyzerTimeoutError } from '../src/FlowAnalyzerError';
 import { getMessage } from '../src/messages';
 import { CollectedFlowFile } from '../src/types';
 
@@ -205,7 +206,7 @@ describe('FlowAnalyzerApiClient', () => {
         ]);
         expect(emitLogEvent.mock.calls.filter(([level]) => level === LogLevel.Error)).toEqual([[
             LogLevel.Error,
-            `Flow Analyzer could not parse '${failedFile.relativeFilePath}'.\nThe developer name "Update_Triggering_Account" is duplicated.`
+            `Flow Analyzer couldn't parse '${failedFile.relativeFilePath}'.\nThe developer name "Update_Triggering_Account" is duplicated.`
         ]]);
     });
 
@@ -245,8 +246,33 @@ describe('FlowAnalyzerApiClient', () => {
             status: 401,
             text: async () => 'nope'
         });
-        await expect(createClient(fetchImpl as unknown as typeof fetch).describeRules())
-            .rejects.toThrow('HTTP 401');
+        const rejection = createClient(fetchImpl as unknown as typeof fetch).describeRules();
+        await expect(rejection).rejects.toBeInstanceOf(FlowAnalyzerHttpError);
+        await expect(rejection).rejects.toMatchObject({status: 401, message: expect.stringContaining('HTTP 401')});
+        expect(refreshAccessToken).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports the configured request deadline as a timeout', async () => {
+        jest.useFakeTimers();
+        try {
+            const fetchImpl: typeof fetch = (_url, init) => new Promise((_resolve, reject) => {
+                const signal = init?.signal;
+                signal?.addEventListener('abort', () => reject(signal.reason), {once: true});
+            });
+            const assertion = expect(createClient(fetchImpl).describeRules()).rejects.toBeInstanceOf(FlowAnalyzerTimeoutError);
+            await jest.advanceTimersByTimeAsync(1000);
+            await assertion;
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('reports an Undici connection timeout distinctly from other network errors', async () => {
+        const cause = Object.assign(new Error('Connection timed out'), {code: 'UND_ERR_CONNECT_TIMEOUT'});
+        const fetchImpl: typeof fetch = async () => { throw new TypeError('fetch failed', {cause}); };
+        const rejection = createClient(fetchImpl).analyze(sampleFiles);
+        await expect(rejection).rejects.toBeInstanceOf(FlowAnalyzerTimeoutError);
+        await expect(rejection).rejects.toThrow('timed out');
     });
 
     it('wraps network failures from analyze as AnalyzeFailed', async () => {
@@ -347,14 +373,14 @@ describe('FlowAnalyzerApiClient', () => {
             const fetchImpl = failWith(404, '[{"errorCode":"NOT_FOUND","message":"The requested resource does not exist"}]');
             const rejection = createClient(fetchImpl as unknown as typeof fetch).describeRules();
             await expect(rejection)
-                .rejects.toThrow(/failed with HTTP 404: The requested resource does not exist$/);
+                .rejects.toThrow(/The server returned HTTP 404: The requested resource does not exist$/);
             await expect(rejection).rejects.toHaveProperty('stack', undefined);
         });
 
         it('replaces an HTML error page by its title instead of dumping the markup', async () => {
             const fetchImpl = failWith(503, '<!DOCTYPE html>\n<html><head><title>Error</title></head><body><p>lots of markup</p></body></html>');
             const rejection = createClient(fetchImpl as unknown as typeof fetch).describeRules();
-            await expect(rejection).rejects.toThrow(/failed with HTTP 503: the server returned an HTML page .* 'Error'/);
+            await expect(rejection).rejects.toThrow(/The server returned HTTP 503: The server returned an HTML page .* 'Error'/);
             await expect(rejection).rejects.not.toThrow(/<html|markup/);
         });
 

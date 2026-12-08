@@ -2,106 +2,100 @@ import { getMessageFromCatalog } from '@salesforce/code-analyzer-engine-api';
 
 const MESSAGE_CATALOG: { [key: string]: string } = {
     ConfigFieldDescription_target_org:
-        `Target Salesforce org alias or username. When Flow Analyzer is selected in the CLI, --target-org takes precedence over this setting. If neither is set, Flow Analyzer uses the Salesforce CLI default org.`,
+        `Specify the target org alias or username with --target-org. Flow Analyzer runs only when a target org is set, and it doesn't use the default org.`,
 
     ConfigFieldDescription_api_timeout_ms:
-        `Maximum time to wait for Flow Analyzer API responses, in milliseconds. Default: 300000 (5 minutes).`,
+        `Flow Analyzer couldn't finish the scan because it timed out. Increase the timeout in code-analyzer.yml, and run the command again. The default is 300000 milliseconds (5 minutes).`,
 
     ConfigFieldDescription_api_version:
-        `Salesforce REST API version used for Connect calls, for example '69.0'. Default: the target org's API version, but never lower than 68.0.`,
+        `The Salesforce REST API version for Connect API calls must be 68.0 or later. The default is the target org's API version.`,
 
     ConfigFieldDescription_rules_path:
-        `Connect path for the rules catalog endpoint. Default: /flowbuilder/flow-analyzer/rules.`,
+        `Connect API path for the Flow Analyzer rules catalog. The default is /flowbuilder/flow-analyzer/rules`,
 
     ConfigFieldDescription_analyze_path:
-        `Connect path for the analyze endpoint. Default: /flowbuilder/flow-analyzer/analysis/metadata-archive.`,
+        `Connect API path for Flow Analyzer analysis. The default is /flowbuilder/flow-analyzer/analysis/metadata-archive.`,
 
     ConfigFieldDescription_max_file_count:
-        `Maximum number of Flow files that may be submitted in one analyze request.`,
+        `The number of Flow files exceeds the limit of %s per analyze request.`,
 
     ConfigFieldDescription_max_file_bytes:
-        `Maximum size in bytes of a single Flow file.`,
+        `Flow file size exceeds the limit of %s bytes.`,
 
     ConfigFieldDescription_max_payload_bytes:
-        `Maximum total decoded payload size in bytes for one analyze request.`,
-
-    NoTargetOrg:
-        `Code Analyzer skipped the Flow Analyzer engine because it needs a target org to run. To run this engine, set engines.flow-analyzer.target_org in code-analyzer.yml or add --target-org <org-alias> to your command.`,
+        `Flow Analyzer stops before uploading if the combined size of the selected Flow files in one analysis request exceeds 10485760 bytes (10 MiB)`,
 
     NoCliTargetOrg:
-        `[FLOW_ANALYZER_NO_TARGET_ORG] Flow Analyzer requires a target org. Set the Salesforce CLI default target-org, configure engines.flow-analyzer.target_org, or pass --target-org.`,
+        `Code Analyzer skipped Flow Analyzer because no target org is set. To run it, set engines.flow-analyzer.target_org in code-analyzer.yml, or add --target-org <alias> to your command.`,
 
     InvalidApiVersion:
-        `The value of '%s' must be an API version such as '69.0', but was '%s'.`,
+        `'%s' must be an API version, such as 68.0.`,
 
     ApiVersionBelowMinimum:
-        `The value of '%s' must be at least '%s', but was '%s'.`,
+        `The value of %s must be 68.0 or later.`,
 
     ConfigValueMustBePositive:
-        `The value of '%s' must be greater than 0.`,
+        `Enter a value greater than 0 for '%s'.`,
 
     OrgNotFound:
-        `[FLOW_ANALYZER_INVALID_TARGET_ORG] The org '%s' isn't authenticated or doesn't exist.\n\nTo fix this:\nCheck available orgs:      sf org list\nAuthenticate the org:    sf org login web --alias %s\nUse a different org:                 sf config set target-org <alias>`,
+        `Error: We couldn't start the flow-analyzer engine. The org\n\n'<alias>' doesn't exist or isn't authorized.\n\nTo fix this:\n\t1. Check available orgs:sf org list\n\t2. Authenticate the org:    sf org login web --alias <alias>`,
 
     AuthNotInitialized:
         `Auth service not initialized. Call initialize() first.`,
 
     AccessTokenUnavailable:
-        `Access token not available for the selected org.`,
+        `Code Analyzer couldn't get an access token for the selected org.`,
 
     NoFlowFiles:
-        `No Flow files found in the target workspace. Specify a path containing Flow files or update your target directory.`,
+        `No Flow files were found in the targets. Specify a path that contains Flow files, or change your target directory, and run the command again.`,
 
     CatalogUnavailable:
         `Code Analyzer skipped Flow Analyzer because the rule catalog could not be retrieved from the target org: %s`,
 
-    CatalogUnavailableRemediation:
-        `Confirm the org is on API 266+ with GET /flowbuilder/flow-analyzer/rules, the session is valid, and gate com.salesforce.interaction.enableflowanalyzerapi is enabled.`,
+    AuthenticationFailedRemediation:
+        `Verify that you are authenticated to the target org and retry.`,
 
     AnalyzeFailedRemediation:
-        `Confirm POST /flowbuilder/flow-analyzer/analysis/metadata-archive is available on the target org and retry.`,
+        `Confirm that POST /flowbuilder/flow-analyzer/analysis/metadata-archive is available on the target org, and run the command again.`,
 
     CatalogMalformed:
-        `Flow Analyzer received a malformed rule catalog from the target org.`,
+        `The target org returned the rules catalog in an unexpected format.`,
 
     AnalyzeFailed:
-        `Flow Analyzer analyze request failed: %s`,
+        `Flow Analyzer couldn't complete the analysis request: %s`,
 
     AnalyzeMalformed:
         `Flow Analyzer received a malformed analyze response from the target org.`,
 
     FlowParseError:
-        `Flow Analyzer could not parse '%s'.\n%s`,
-
-    UnknownRuleInFindings:
-        `Flow Analyzer returned a finding for unknown rule '%s'. The engine won't silently drop unknown rules.`,
+        `Flow Analyzer couldn't parse '%s'.`,
 
     PathNotSubmitted:
-        `Flow Analyzer returned a finding for path '%s', which was not submitted.`,
+        `Flow Analyzer returned a finding for '%s', but that path wasn't included in the analysis.`,
 
     AbsolutePathRejected:
-        `Flow Analyzer rejected absolute path '%s'. Submit workspace-relative Flow paths only.`,
+        `Flow Analyzer doesn't accept the absolute path '%s'. Use a path relative to your workspace.`,
 
     SymlinkRejected:
-        `Flow Analyzer rejected '%s' because symbolic links are not allowed.`,
+        `Flow Analyzer doesn't accept '%s' because it's a symbolic link. Use the path of the file it points to.`,
 
     DuplicatePathRejected:
-        `Flow Analyzer rejected duplicate or case-colliding path '%s'.`,
+        `Flow Analyzer doesn't accept '%s' because it duplicates another path. Paths that differ only by letter case count as duplicates, so include each path only once.`,
 
     ExcessiveFileCount:
-        `Flow Analyzer rejected the workspace because it contains %d Flow files, which exceeds the limit of %d.`,
+        `This workspace contains %d Flow files, which exceeds the limit of %d. Analyze fewer Flow files, or increase engines.flow-analyzer.max_file_count, and run the command again.`,
 
-    OversizedFile:
-        `Flow Analyzer rejected '%s' because it is %d bytes, which exceeds the per-file limit of %d.`,
-
-    OversizedPayload:
-        `Flow Analyzer rejected the request because the total payload is %d bytes, which exceeds the limit of %d.`,
+    SizeLimitExceeded:
+        `File '%s' is %d bytes, which exceeds the limit of %d bytes. Reduce the file size, or increase engines.flow-analyzer.max_file_bytes, and run the command again.`,
 
     HttpError:
-        `Flow Analyzer request to '%s' failed with HTTP %d: %s`,
+        `Flow Analyzer couldn't complete the request to '%s'. The server returned HTTP %d: %s`,
+
+    RequestTimedOut:
+        `Flow Analyzer couldn't finish the scan because it timed out. Increase the timeout in code-analyzer.yml, and run the command again. The default is 300000 milliseconds (5 minutes).`,
 
     NonJsonErrorResponse:
-        `the server returned an HTML page instead of a JSON error (page title: '%s'). The org or a gateway in front of it may be unavailable.`
+        `The server returned an HTML page instead of a JSON error. The page title is '%s'. The request might have failed at a gateway before it reached the Salesforce API.`
 };
 
 export function getMessage(msgId: string, ...args: (string | number)[]): string {

@@ -1,7 +1,7 @@
 import { LogLevel, RuleDescription, SeverityLevel } from '@salesforce/code-analyzer-engine-api';
 import FormData from 'form-data';
 import { FLOW_ANALYZER_OPT_IN_TAG, MIN_API_VERSION } from '../constants';
-import { FlowAnalyzerError } from '../FlowAnalyzerError';
+import { FlowAnalyzerError, FlowAnalyzerHttpError, FlowAnalyzerTimeoutError } from '../FlowAnalyzerError';
 import { getMessage } from '../messages';
 import {
     CollectedFlowFile,
@@ -15,6 +15,9 @@ import { FlowAnalyzerAuthService } from './FlowAnalyzerAuthService';
 import { createMetadataArchive } from './MetadataArchiveBuilder';
 
 const MAX_ERROR_BODY_LENGTH = 300;
+const TRANSPORT_TIMEOUT_CODES = new Set([
+    'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'
+]);
 
 export class FlowAnalyzerApiClient {
     private readonly authService: FlowAnalyzerAuthService;
@@ -73,7 +76,7 @@ export class FlowAnalyzerApiClient {
             return payload.flowAnalyses.flatMap(analysis => {
                 if (typeof analysis.parseError === 'string' && analysis.parseError.trim()) {
                     const message = analysis.parseError.replaceAll('&quot;', '"');
-                    this.emitLogEvent(LogLevel.Error, getMessage('FlowParseError', analysis.relativeFilePath, message));
+                    this.emitLogEvent(LogLevel.Error, `${getMessage('FlowParseError', analysis.relativeFilePath)}\n${message}`);
                 }
                 return (analysis.findings ?? []).map(finding => ({
                     ...finding,
@@ -203,7 +206,8 @@ export class FlowAnalyzerApiClient {
             const text = await response.text();
             if (!response.ok) {
                 this.emitLogEvent(LogLevel.Fine, `Flow Analyzer response body for HTTP ${response.status}: ${text}`);
-                throw new FlowAnalyzerError(getMessage('HttpError', url, response.status, this.summarizeErrorBody(text)));
+                throw new FlowAnalyzerHttpError(response.status,
+                    getMessage('HttpError', url, response.status, this.summarizeErrorBody(text)));
             }
             try {
                 return JSON.parse(text) as T;
@@ -214,10 +218,19 @@ export class FlowAnalyzerApiClient {
             if (err instanceof FlowAnalyzerError) {
                 throw err;
             }
+            if (controller.signal.aborted || isTransportTimeout(err)) {
+                throw new FlowAnalyzerTimeoutError(getMessage('RequestTimedOut'), {cause: err});
+            }
             const detail = err instanceof Error ? err.message : String(err);
             throw new FlowAnalyzerError(getMessage(method === 'GET' ? 'CatalogUnavailable' : 'AnalyzeFailed', detail), {cause: err});
         } finally {
             clearTimeout(timeout);
         }
     }
+}
+
+function isTransportTimeout(error: unknown): boolean {
+    return error instanceof Error && [error, error.cause].some(candidate =>
+        candidate instanceof Error && (candidate.name === 'TimeoutError' ||
+            ('code' in candidate && typeof candidate.code === 'string' && TRANSPORT_TIMEOUT_CODES.has(candidate.code))));
 }
