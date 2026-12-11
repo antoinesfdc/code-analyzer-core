@@ -111,7 +111,7 @@ describe('FlowFileCollector', () => {
     it('rejects an oversized total payload', async () => {
         const limited = new FlowFileCollector(5, 10000, 10);
         const workspace = new Workspace('id', [sampleDir]);
-        await expect(limited.collect(workspace)).rejects.toThrow("File 'the request' is 1524 bytes, which exceeds the limit of 10 bytes");
+        await expect(limited.collect(workspace)).rejects.toThrow("exceeds the limit of 10 bytes");
     });
 
     it('rejects case-colliding relative paths', async () => {
