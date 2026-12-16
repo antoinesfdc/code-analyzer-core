@@ -123,13 +123,20 @@ export class FlowAnalyzerEngine extends Engine {
                     continue;
                 }
                 const location = this.locationMapper.map(finding, collectedFile);
-                violations.push({
+                const violation: Violation = {
                     ruleName: findingRule,
                     message: finding.message,
                     codeLocations: [location],
                     primaryLocationIndex: 0,
                     resourceUrls: []
-                });
+                };
+                if (runOptions.includeSuggestions && finding.remediation?.trim()) {
+                    violation.suggestions = [{location, message: finding.remediation}];
+                }
+                if (finding.llmFixGuidance) {
+                    violation.metadata = {llmFixGuidance: finding.llmFixGuidance};
+                }
+                violations.push(violation);
             }
 
             this.emitRunRulesProgressEvent(100);

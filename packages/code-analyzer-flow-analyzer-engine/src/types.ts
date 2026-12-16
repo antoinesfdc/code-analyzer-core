@@ -45,6 +45,7 @@ export type FlowAnalyzerFinding = {
     severity?: string;
     category?: string;
     remediation?: string;
+    llmFixGuidance?: string;
 };
 
 export type FlowAnalyzerFlowAnalysis = {

@@ -1,3 +1,4 @@
+import type {ViolationMetadata} from "@salesforce/code-analyzer-engine-api";
 import {CodeLocation, Fix, RunResults, Suggestion, Violation} from "../../results";
 import {RunResultsFormatter, CODE_ANALYZER_CORE_NAME} from "../../output-format";
 import {Rule, SeverityLevel} from "../../rules";
@@ -68,6 +69,9 @@ export type JsonViolationOutput = {
 
     // The violation message
     message: string
+
+    // Engine-defined data associated with this violation
+    metadata?: ViolationMetadata
 
     // An array of urls for resources associated with the violation
     resources: string[]
@@ -181,6 +185,10 @@ function toJsonViolationOutput(violation: Violation, runDir: string, sanitizeFcn
         message: sanitizeFcn(violation.getMessage()),
         resources: violation.getResourceUrls()
     };
+    const metadata = violation.getMetadata?.();
+    if (metadata !== undefined) {
+        output.metadata = sanitizeMetadata(metadata, sanitizeFcn);
+    }
     const fixes = violation.getFixes();
     if (fixes.length > 0) {
         output.fixes = fixes.map(f => toJsonFixOutput(f, runDir));
@@ -190,6 +198,24 @@ function toJsonViolationOutput(violation: Violation, runDir: string, sanitizeFcn
         output.suggestions = suggestions.map(s => toJsonSuggestionOutput(s, runDir, sanitizeFcn));
     }
     return output;
+}
+
+function sanitizeMetadata(metadata: ViolationMetadata, sanitize: (text: string) => string): ViolationMetadata {
+    return Object.fromEntries(Object.entries(metadata).map(([key, value]) =>
+        [sanitize(key), sanitizeMetadataValue(value, sanitize)]));
+}
+
+function sanitizeMetadataValue(value: ViolationMetadata[string], sanitize: (text: string) => string): ViolationMetadata[string] {
+    if (typeof value === 'string') {
+        return sanitize(value);
+    }
+    if (Array.isArray(value)) {
+        return value.map(item => sanitizeMetadataValue(item, sanitize));
+    }
+    if (value !== null && typeof value === 'object') {
+        return sanitizeMetadata(value, sanitize);
+    }
+    return value;
 }
 
 function toJsonFixOutput(fix: Fix, runDir: string): JsonFixOutput {
