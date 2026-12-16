@@ -112,7 +112,7 @@ export class FlowAnalyzerEngine extends Engine {
             this.emitRunRulesProgressEvent(80);
 
             const submittedPaths = new Map(collected.map(file => [file.relativeFilePath, file]));
-            const violations: Violation[] = [];
+            const violations: (Violation & {llmFixGuidance?: string})[] = [];
             for (const finding of findings) {
                 const collectedFile = submittedPaths.get(finding.relativeFilePath);
                 if (!collectedFile) {
@@ -126,6 +126,7 @@ export class FlowAnalyzerEngine extends Engine {
                 violations.push({
                     ruleName: findingRule,
                     message: finding.message,
+                    llmFixGuidance: finding.llmFixGuidance,
                     codeLocations: [location],
                     primaryLocationIndex: 0,
                     resourceUrls: []

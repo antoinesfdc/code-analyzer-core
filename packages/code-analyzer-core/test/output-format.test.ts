@@ -99,6 +99,28 @@ describe("RunResultsFormatter Tests", () => {
             expect(formattedText).toEqual(expectedText);
         });
 
+        it("Preserves LLM fix guidance for each violation and omits absent guidance", async () => {
+            const codeAnalyzer = new CodeAnalyzer(CodeAnalyzerConfig.withDefaults());
+            const plugin = new stubs.StubEnginePlugin();
+            await codeAnalyzer.addEnginePlugin(plugin);
+            const violation = stubs.getSampleViolationWithFixes();
+            const engine = plugin.getCreatedEngine('stubEngine1') as stubs.StubEngine1;
+            const engineViolations = [
+                {...violation, message: 'First occurrence', llmFixGuidance: 'Fix the first element.'},
+                {...violation, message: 'Second occurrence', llmFixGuidance: 'Fix the second element.'},
+                {...violation, message: 'Third occurrence'}
+            ];
+            engine.resultsToReturn = {violations: engineViolations};
+            const selection = await codeAnalyzer.selectRules(['all']);
+            const results = await codeAnalyzer.run(selection, {workspace: await codeAnalyzer.createWorkspace(['test'])});
+            const {violations}: {violations: {message: string; llmFixGuidance?: string}[]} =
+                JSON.parse(results.toFormattedOutput(OutputFormat.JSON));
+
+            expect(violations.find(v => v.message === 'First occurrence')?.llmFixGuidance).toBe('Fix the first element.');
+            expect(violations.find(v => v.message === 'Second occurrence')?.llmFixGuidance).toBe('Fix the second element.');
+            expect(violations.find(v => v.message === 'Third occurrence')).not.toHaveProperty('llmFixGuidance');
+        });
+
         it("When results contain violation of type UnexpectedError, we create json text correctly", async () => {
             const resultsWithUnexpectedError: RunResults = await createResultsWithUnexpectedError();
             const formattedText: string = resultsWithUnexpectedError.toFormattedOutput(OutputFormat.JSON)

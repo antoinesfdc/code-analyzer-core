@@ -40,6 +40,9 @@ export interface Violation {
     /** Returns the violation message */
     getMessage(): string
 
+    /** Returns the optional LLM fix guidance for this occurrence */
+    getLlmFixGuidance?(): string | undefined
+
     /** Returns an array of {@link CodeLocation} instances associated with the violation */
     getCodeLocations(): CodeLocation[]
 
@@ -260,6 +263,13 @@ export class ViolationImpl implements Violation {
 
     getMessage(): string {
         return this.apiViolation.message;
+    }
+
+    getLlmFixGuidance(): string | undefined {
+        if ('llmFixGuidance' in this.apiViolation && typeof this.apiViolation.llmFixGuidance === 'string') {
+            return this.apiViolation.llmFixGuidance;
+        }
+        return undefined;
     }
 
     getCodeLocations(): CodeLocation[] {

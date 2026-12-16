@@ -69,6 +69,9 @@ export type JsonViolationOutput = {
     // The violation message
     message: string
 
+    // Guidance for using an LLM to confirm and correct this occurrence
+    llmFixGuidance?: string
+
     // An array of urls for resources associated with the violation
     resources: string[]
 
@@ -181,6 +184,10 @@ function toJsonViolationOutput(violation: Violation, runDir: string, sanitizeFcn
         message: sanitizeFcn(violation.getMessage()),
         resources: violation.getResourceUrls()
     };
+    const llmFixGuidance = violation.getLlmFixGuidance?.();
+    if (llmFixGuidance) {
+        output.llmFixGuidance = sanitizeFcn(llmFixGuidance);
+    }
     const fixes = violation.getFixes();
     if (fixes.length > 0) {
         output.fixes = fixes.map(f => toJsonFixOutput(f, runDir));
