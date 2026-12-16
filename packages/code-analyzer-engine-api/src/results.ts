@@ -21,6 +21,11 @@ export type CodeLocation = {
     comment?: string
 }
 
+/** Engine-defined JSON data associated with one violation. */
+export type ViolationMetadata = {[key: string]: ViolationMetadataValue}
+
+type ViolationMetadataValue = string | number | boolean | null | ViolationMetadataValue[] | ViolationMetadata
+
 /**
  * Describes a violation that an engine found in one or more code locations
  */
@@ -30,6 +35,9 @@ export type Violation = {
 
     /** The violation message */
     message: string
+
+    /** Optional engine-defined data to expose in the violation's JSON output */
+    metadata?: ViolationMetadata
     
     /** An array of {@link CodeLocation} instances associated with the violation */
     codeLocations: CodeLocation[]

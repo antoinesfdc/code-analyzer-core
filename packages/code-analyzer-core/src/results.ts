@@ -40,8 +40,8 @@ export interface Violation {
     /** Returns the violation message */
     getMessage(): string
 
-    /** Returns the optional LLM fix guidance for this occurrence */
-    getLlmFixGuidance?(): string | undefined
+    /** Returns engine-defined JSON data associated with this violation */
+    getMetadata?(): engApi.ViolationMetadata | undefined
 
     /** Returns an array of {@link CodeLocation} instances associated with the violation */
     getCodeLocations(): CodeLocation[]
@@ -265,11 +265,8 @@ export class ViolationImpl implements Violation {
         return this.apiViolation.message;
     }
 
-    getLlmFixGuidance(): string | undefined {
-        if ('llmFixGuidance' in this.apiViolation && typeof this.apiViolation.llmFixGuidance === 'string') {
-            return this.apiViolation.llmFixGuidance;
-        }
-        return undefined;
+    getMetadata(): engApi.ViolationMetadata | undefined {
+        return this.apiViolation.metadata;
     }
 
     getCodeLocations(): CodeLocation[] {

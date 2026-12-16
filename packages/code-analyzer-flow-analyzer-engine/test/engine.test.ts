@@ -201,8 +201,8 @@ describe('FlowAnalyzerEngine', () => {
         expect(results.violations).toHaveLength(2);
         expect(results.violations[0].codeLocations[0].startLine).toBeGreaterThan(1);
         expect(results.violations[0].codeLocations[0].file).toContain('Sample.flow-meta.xml');
-        expect(results.violations[0]).toHaveProperty('llmFixGuidance', 'Remove the unused variable from the Flow.');
-        expect(results.violations[1]).toHaveProperty('llmFixGuidance', undefined);
+        expect(results.violations[0].metadata).toEqual({llmFixGuidance: 'Remove the unused variable from the Flow.'});
+        expect(results.violations[1]).not.toHaveProperty('metadata');
     });
 
     it('reports selected findings even if the response contains an unselected rule ID', async () => {

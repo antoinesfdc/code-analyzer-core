@@ -99,26 +99,27 @@ describe("RunResultsFormatter Tests", () => {
             expect(formattedText).toEqual(expectedText);
         });
 
-        it("Preserves LLM fix guidance for each violation and omits absent guidance", async () => {
+        it("Preserves engine metadata for each violation and omits absent metadata", async () => {
             const codeAnalyzer = new CodeAnalyzer(CodeAnalyzerConfig.withDefaults());
             const plugin = new stubs.StubEnginePlugin();
             await codeAnalyzer.addEnginePlugin(plugin);
             const violation = stubs.getSampleViolationWithFixes();
             const engine = plugin.getCreatedEngine('stubEngine1') as stubs.StubEngine1;
             const engineViolations = [
-                {...violation, message: 'First occurrence', llmFixGuidance: 'Fix the first element.'},
-                {...violation, message: 'Second occurrence', llmFixGuidance: 'Fix the second element.'},
+                {...violation, message: 'First occurrence', metadata: {context: ['first', {line: 3, text: '</script>'}], review: true}},
+                {...violation, message: 'Second occurrence', metadata: {context: ['second'], review: false}},
                 {...violation, message: 'Third occurrence'}
             ];
             engine.resultsToReturn = {violations: engineViolations};
             const selection = await codeAnalyzer.selectRules(['all']);
             const results = await codeAnalyzer.run(selection, {workspace: await codeAnalyzer.createWorkspace(['test'])});
-            const {violations}: {violations: {message: string; llmFixGuidance?: string}[]} =
+            const {violations}: {violations: {message: string; metadata?: unknown}[]} =
                 JSON.parse(results.toFormattedOutput(OutputFormat.JSON));
 
-            expect(violations.find(v => v.message === 'First occurrence')?.llmFixGuidance).toBe('Fix the first element.');
-            expect(violations.find(v => v.message === 'Second occurrence')?.llmFixGuidance).toBe('Fix the second element.');
-            expect(violations.find(v => v.message === 'Third occurrence')).not.toHaveProperty('llmFixGuidance');
+            expect(violations.find(v => v.message === 'First occurrence')?.metadata).toEqual({context: ['first', {line: 3, text: '</script>'}], review: true});
+            expect(violations.find(v => v.message === 'Second occurrence')?.metadata).toEqual({context: ['second'], review: false});
+            expect(violations.find(v => v.message === 'Third occurrence')).not.toHaveProperty('metadata');
+            expect(results.toFormattedOutput(OutputFormat.HTML)).toContain('&lt;/script&gt;');
         });
 
         it("When results contain violation of type UnexpectedError, we create json text correctly", async () => {

@@ -62,7 +62,8 @@ export type {
     EngineRunResults,
     Fix,
     Suggestion,
-    Violation
+    Violation,
+    ViolationMetadata
 } from "./results"
 
 
