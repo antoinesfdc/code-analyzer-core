@@ -178,11 +178,12 @@ describe('FlowAnalyzerEngine', () => {
         expect(authService.initialize).toHaveBeenCalled();
     });
 
-    it('filters unselected catalog rules and maps selected findings to XML locations', async () => {
+    it.each([true, false, undefined])('maps selected findings with includeSuggestions=%s', async includeSuggestions => {
         apiClient.analyze.mockResolvedValue([
             {
                 ruleName: 'UnusedVariable',
                 message: 'Remove unused var',
+                remediation: 'Remove the unused variable.',
                 llmFixGuidance: 'Remove the unused variable from the Flow.',
                 relativeFilePath: 'Sample.flow-meta.xml',
                 elementApiName: 'get_Account',
@@ -196,13 +197,22 @@ describe('FlowAnalyzerEngine', () => {
             }
         ]);
         const workspace = new Workspace('id', [path.join(TEST_DATA_FOLDER, 'example-workspaces', 'contains-one-flow')]);
-        const results = await createEngine().runRules(['UnusedVariable'], createRunOptions(workspace));
+        const results = await createEngine().runRules(['UnusedVariable'], {...createRunOptions(workspace), includeSuggestions});
         expect(apiClient.analyze).toHaveBeenCalledWith(expect.any(Array), { rules: ['UnusedVariable'] });
         expect(results.violations).toHaveLength(2);
         expect(results.violations[0].codeLocations[0].startLine).toBeGreaterThan(1);
         expect(results.violations[0].codeLocations[0].file).toContain('Sample.flow-meta.xml');
         expect(results.violations[0].metadata).toEqual({llmFixGuidance: 'Remove the unused variable from the Flow.'});
         expect(results.violations[1]).not.toHaveProperty('metadata');
+        if (includeSuggestions) {
+            expect(results.violations[0].suggestions).toEqual([{
+                location: results.violations[0].codeLocations[0],
+                message: 'Remove the unused variable.'
+            }]);
+        } else {
+            expect(results.violations[0]).not.toHaveProperty('suggestions');
+        }
+        expect(results.violations[1]).not.toHaveProperty('suggestions');
     });
 
     it('reports selected findings even if the response contains an unselected rule ID', async () => {
